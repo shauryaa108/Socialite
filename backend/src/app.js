@@ -5,13 +5,10 @@ import cookieParser from "cookie-parser"
 const app = express()
 
 // define cors
-app.use(cors(
-    {
-        origin : process.env.CORS_ORIGIN,
-        credentials: true,
-        optionsSuccessStatus : 200
-    }
-))
+app.use(cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true
+}));
 
 // configurations
 app.use(express.json({limit : "16kb"}))
