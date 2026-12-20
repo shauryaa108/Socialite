@@ -1,8 +1,8 @@
 import mongoose, {Schema} from "mongoose";
-import { Comment } from "./comment.model";
-import { Video } from "./video.model";
-import { User } from "./user.model";
-import { Tweet } from "./tweet.model";
+import { Comment } from "./comment.model.js";
+import { Video } from "./video.model.js";
+import { User } from "./user.model.js";
+import { Tweet } from "./tweet.model.js";
 
 const likeSchema = new mongoose.Schema({
     comment : {

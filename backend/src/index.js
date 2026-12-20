@@ -7,26 +7,21 @@ dotenv.config({
     path : './.env'
 })
 
-import fs from "fs";
-console.log("ENV EXISTS:", fs.existsSync(".env"));
-
 
 // another method to check the database connection, we connected the db already in a seperate index file in db folder
 DB_Connect()
-.then(()=>{
-    app.on("error", (error)=>{
-        console.log("error occured : ", error);
-        
-    })
-    app.listen(process.env.PORT || 8000, ()=>{
-        console.log(`app is listening on port ${process.env.PORT}`)
-    })
-})
-.catch((err)=>{
-    console.log("Connection error : ", err)
-}
+    .then(() => {
+        const PORT = process.env.PORT || 8000;
 
-)
+        app.listen(PORT, () => {
+            console.log(`Server running on port ${PORT}`);
+        });
+    })
+    .catch((error) => {
+        console.error("Server startup failed:", error);
+        process.exit(1);
+    });
+
 
 
 
