@@ -10,13 +10,23 @@ import { Video } from "../models/video.model.js"
 import { ApiResponse } from "../utils/ApiResponse.js"
 import mongoose from "mongoose";
 import deletefromcloudinary from "../utils/deletefromcloudinary.js";
+import { redis } from "../utils/redis_config.js"
+import { generateVideoKey } from "../utils/videoCachekey.js"
+import { getkeyandset, invalidateVideoLists } from "../utils/redis.js"
 
 const getAllVideos = HandleAsync(async (req, res) => {
     const { page = 1, limit = 10, query, sortBy, sortType, userId } = req.query
+    
+    if(userId && !mongoose.isValidObjectId(userId)) throw new ApiError(400, "Invalid user id")
 
+    const size = Math.min(Math.max(parseInt(limit) || 10, 1), 50)
+    const pageNo = Math.max(parseInt(page) || 1, 1)
+    const isOwner = Boolean(
+        userId && String(req.user?._id) === String(userId)
+    );
     const filter = {
-        ...(!(userId && String(req.user?._id) === userId) && { isPublished: true }),
-        ...(userId && {owner : userId}),
+        ...(!isOwner && { isPublished: true }),
+        ...(userId && { owner: userId }),
         ...(query && {
             title : {$regex : String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options : "i"},
         }),
@@ -24,18 +34,43 @@ const getAllVideos = HandleAsync(async (req, res) => {
     }
 
     const sortOptions = {}
-    if(userId && !mongoose.isValidObjectId(userId)) throw new ApiError(400, "Invalid user id")
-    const size = Math.min(Math.max(parseInt(limit) || 10, 1), 50)
-    const pageNo = Math.max(parseInt(page) || 1, 1)
     if(["createdAt", "views", "duration", "title"].includes(sortBy)){
         sortOptions[sortBy] = sortType === "asc" ? 1 : -1
     }
 
-    const videos = await Video.find(filter)
-    .sort(sortOptions)
-    .skip((pageNo - 1) * size)
-    .limit(size)
-    .populate("owner", "username avatar")
+    let version = "0";
+
+    try {
+        version = await redis.get("videos:list:version") || "1";
+    } catch (error) {
+        console.error("Redis version fetch failed:", error.message);
+    }
+    const cacheKey = generateVideoKey({
+        version,
+        pageNo,
+        size,
+        query: query || "",
+        sortOptions,
+        userId: userId || "all",
+        access: isOwner ? "owner" : "public"
+    });
+
+    // const videos = await Video.find(filter)
+    // .sort(sortOptions)
+    // .skip((pageNo - 1) * size)
+    // .limit(size)
+    // .populate("owner", "username avatar")
+    const videos = await getkeyandset(
+        cacheKey,
+        async()=>{
+            return await Video.find(filter)
+            .sort(sortOptions)
+            .skip((pageNo - 1) * size)
+            .limit(size)
+            .populate("owner", "username avatar")
+        },
+        300
+    )
 
     return res.status(200).json(new ApiResponse(200, videos , "All videos fetched successfully"))
 
@@ -68,6 +103,7 @@ const publishAvideo = HandleAsync(async (req, res) => {
     if(!uploadThumbnail || !uploadThumbnail.secure_url){
         throw new ApiError(400, {} , "Thumbnail upload on cloudinary failed")
     }
+
     const video = await Video.create(
         {
             title,
@@ -78,6 +114,7 @@ const publishAvideo = HandleAsync(async (req, res) => {
             owner : req.user?._id
     }
     )
+    await invalidateVideoLists();
     return res
     .status(200)
     .json(new ApiResponse(200, video , "video uploaded successfully"))
@@ -145,6 +182,7 @@ const updateVideo = HandleAsync(async (req, res) => {
     if(!video){
         throw new ApiError(400, {} , "Unable to update the video")
     }
+    await invalidateVideoLists();
     return res.status(200).json(new ApiResponse(200, video , "Video updated successfully"))
 })
 
@@ -168,6 +206,7 @@ const deleteVideo = HandleAsync(async (req, res) => {
     if(!deletedVideo){
         throw new ApiError(404 , {} , "video doesn't exist in the database")
     }
+    await invalidateVideoLists();
     const commentIds = await Comment.find({ video: videoId }).distinct("_id")
     await Promise.all([
         Like.deleteMany({ $or: [{ video: videoId }, { comment: { $in: commentIds } }] }),
@@ -210,6 +249,7 @@ const toggleUploadStatus = HandleAsync(async (req, res) => {
    if(!toggledVideo){
 	throw new ApiError(400 , "video status can't be toggeled")
    }
+   await invalidateVideoLists();
    return res.status(200).json(new ApiResponse(200 , toggledVideo , "Video status toggled successfully"))
 })
 
