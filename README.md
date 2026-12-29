@@ -54,43 +54,22 @@ Socialite/
 └── README.md
 ```
 
-## Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/shauryaa108/Socialite.git
-cd Socialite
-```
-
-### Backend
+## Setup
 
 ```bash
 cd backend
+cp .env.example .env
 npm install
-npm start
+npm run dev
 ```
-
-### Frontend
 
 ```bash
 cd frontend
 npm install
-npm start
+npm run dev
 ```
 
-## Environment Variables
-
-Create a `.env` file inside the backend directory:
-
-```env
-PORT=5000
-MONGODB_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-```
+Fill in `backend/.env` before starting the backend. Run the backend tests with `npm test`.
 
 ## Author
 

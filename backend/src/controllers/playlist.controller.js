@@ -1,3 +1,4 @@
+import { paging } from "../utils/query.js"
 import mongoose, {isValidObjectId} from "mongoose"
 import {Playlist} from "../models/playlist.model.js"
 import {ApiError} from "../utils/ApiError.js"
@@ -36,7 +37,6 @@ const createPlaylist = HandleAsync(async (req, res) => {
     return res.status(201).json(
         new ApiResponse(201, playlist, "Playlist created successfully")
     )
-    //TODO: create playlist
 })
 
 const getUserPlaylists = HandleAsync(async (req, res) => {
@@ -44,17 +44,11 @@ const getUserPlaylists = HandleAsync(async (req, res) => {
     if(!mongoose.isValidObjectId(userId)){
         throw new ApiError(400, "Need a valid userId")
     }
-    const UserPlaylist = await Playlist.aggregate([
-        {
-            $match:{
-                owner : new mongoose.Types.ObjectId(userId)
-            }
-        }
-    ])
+    const { skip, limit } = paging(req)
+    const UserPlaylist = await Playlist.find({ owner: userId }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit)
     return res.status(200).json(
         new ApiResponse(200, UserPlaylist, "User playlists fetched successfully")
     )
-    //TODO: get user playlists
 })
 
 const getPlaylistById = HandleAsync(async (req, res) => {
@@ -69,15 +63,9 @@ const getPlaylistById = HandleAsync(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(200, playlist, "Playlist fetch successful")
     )
-    //TODO: get playlist by id
 })
 
 const addVideoToPlaylist = HandleAsync(async (req, res) => {
-
-    /* MAJOR EDGE CASE
-        One remaining logical issue: a valid videoId doesn't guarantee that the video actually exists. 
-        Depending on route design, you may want to check Video.findById(videoId) before adding it.
-    */
 
    
    const {playlistId, videoId} = req.params
@@ -108,10 +96,6 @@ const addVideoToPlaylist = HandleAsync(async (req, res) => {
 })
 
 const removeVideoFromPlaylist = HandleAsync(async (req, res) => {
-    /* MAJOR EDGE CASE
-        It returns true even if the video wasn't in the playlist
-        <----handle it on frontend but add membership check on backend too later for security---->
-    */
 
     const {playlistId, videoId} = req.params
     if(!mongoose.isValidObjectId(playlistId)){
@@ -138,8 +122,6 @@ const removeVideoFromPlaylist = HandleAsync(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(200, updatedPlaylist, "Playlist updated successfully")
     )
-    // TODO: remove video from playlist
-
 
 })
 
@@ -156,7 +138,6 @@ const deletePlaylist = HandleAsync(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(200, {}, "Playlist deleted successfully")
     )
-    // TODO: delete playlist
 
 })
 
@@ -192,7 +173,6 @@ const updatePlaylist = HandleAsync(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(200, updatedPlaylist, "Playlist updated successfully")
     )
-    //TODO: update playlist
 })
 
 export {

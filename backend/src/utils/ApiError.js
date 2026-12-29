@@ -5,6 +5,7 @@ class ApiError extends Error{
         stack = "",
         errors = [],
     ){
+        if(typeof message !== "string"){ message = stack || "Something went wrong"; stack = "" }
         super(message)
         this.data = null
         this.statusCode = statusCode

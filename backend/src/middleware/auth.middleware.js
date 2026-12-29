@@ -24,10 +24,16 @@ export const verifyJWT = HandleAsync( async (req, res, next)=>{
         if(!user){
             throw new ApiError(400, "Invalid authorisation token")
         }
-        // the same req is passed throughout the cycle so for controller to know which user to logout, we can now logout the desired user
         req.user = user;
         next()
     } catch (error) {
         throw new ApiError(400, error?.message || "Invalid token reference")
     }
+})
+export const optionalJWT = HandleAsync(async (req, res, next) => {
+    try {
+        const token = req.headers.authorization?.split(" ")[1] || req.cookies?.accesstoken
+        if (token) req.user = await User.findById(jwt.verify(token, process.env.ACCESS_TOKEN_SECRET)._id).select("-password -refreshtoken")
+    } catch { /* anonymous */ }
+    next()
 })

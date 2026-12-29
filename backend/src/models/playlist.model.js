@@ -3,11 +3,11 @@ import { Video } from "./video.model.js";
 import { User } from "./user.model.js";
 
 const playlistSchema = new mongoose.Schema({
-    name : {
+    name : { maxlength: 80,
         type : String,
         required : true
     },
-    description : {
+    description : { maxlength: 500,
         type : String
     },
     videos : [

@@ -4,11 +4,11 @@ import mongooseAggregatePaginate from "mongoose-aggregate-paginate";
 
 const videoSchema = new mongoose.Schema({
     videoUrl: {
-        type: String, // cloudnary url
+        type: String,
         required:true,
     },
     thumbnail: {
-        type: String, // cloudnary url
+        type: String,
         required:true,
     },
     owner: {
@@ -18,15 +18,15 @@ const videoSchema = new mongoose.Schema({
         trim: true,
         index: true
     },
-    title: {
+    title: { maxlength: 120,
         type: String,
         required:true,
     },
-    description: {
+    description: { maxlength: 5000,
         type: String,
     },
     duration: {
-        type: Number, //cloudnary too
+        type: Number,
         required:true,
     },
     views: {
@@ -42,8 +42,6 @@ const videoSchema = new mongoose.Schema({
     timestamps:true
 })
 
-
 videoSchema.plugin(mongooseAggregatePaginate)
-
 
 export const Video = mongoose.model("Video", videoSchema)

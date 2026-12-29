@@ -1,3 +1,5 @@
+import { paging, withLikes } from "../utils/query.js"
+import { Subscription } from "../models/subscription.model.js"
 import mongoose, { isValidObjectId } from "mongoose"
 import {Tweet} from "../models/tweet.model.js"
 import {User} from "../models/user.model.js"
@@ -20,7 +22,6 @@ const checkTweetOwnership = async (tweetId, userId) => {
 };
 
 const createTweet = HandleAsync(async (req, res) => {
-    //TODO: create tweet
     const {content} = req.body
     if (!content?.trim()) {
         throw new ApiError(400, "Tweet content is required");
@@ -42,25 +43,22 @@ const createTweet = HandleAsync(async (req, res) => {
 })
 
 const getUserTweets = HandleAsync(async (req, res) => {
-    // TODO: get user tweets
     const {userId} = req.params
-    if(!isValidObjectId(userId)){
-        throw new ApiError(400, "invalid user id")
-    }
-    const tweets = await Tweet.aggregate([
-        {
-            $match : {
-                owner : new mongoose.Types.ObjectId(userId)
-            }
-        }
-    ])
-    return res.status(200).json(
-        new ApiResponse(200, tweets, "All tweets fetched sccessfully")
-    )
+    if(!isValidObjectId(userId)) throw new ApiError(400, "invalid user id")
+    const { skip, limit } = paging(req)
+    const tweets = await Tweet.find({ owner: userId }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean()
+    return res.status(200).json(new ApiResponse(200, await withLikes(tweets, "tweet", req.user._id), "All tweets fetched"))
+})
+
+const getFeed = HandleAsync(async (req, res) => {
+    const channels = await Subscription.find({ subscriber: req.user._id }).distinct("channel")
+    const { skip, limit } = paging(req)
+    const tweets = await Tweet.find({ owner: { $in: [req.user._id, ...channels] } })
+        .sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).populate("owner", "username avatar").lean()
+    return res.status(200).json(new ApiResponse(200, await withLikes(tweets, "tweet", req.user._id), "Feed fetched"))
 })
 
 const updateTweet = HandleAsync(async (req, res) => {
-    //TODO: update tweet
     const {tweetId} = req.params
     const {content} = req.body
     if (!content?.trim()) {
@@ -82,7 +80,7 @@ const updateTweet = HandleAsync(async (req, res) => {
             }
         },
         {
-            new : true
+            new : true, runValidators : true
         }
     )
     return res.status(200).json(
@@ -92,7 +90,6 @@ const updateTweet = HandleAsync(async (req, res) => {
 })
 
 const deleteTweet = HandleAsync(async (req, res) => {
-    //TODO: delete tweet
     const {tweetId} = req.params
     const userId = req.user?._id
     if(!isValidObjectId(userId)){
@@ -113,6 +110,7 @@ const deleteTweet = HandleAsync(async (req, res) => {
 
 export {
     createTweet,
+    getFeed,
     getUserTweets,
     updateTweet,
     deleteTweet

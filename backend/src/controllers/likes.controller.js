@@ -1,3 +1,4 @@
+import { paging } from "../utils/query.js"
 import mongoose , {isValidObjectId} from "mongoose";
 import { HandleAsync } from "../utils/HandleAsync.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -6,9 +7,6 @@ import { Like } from "../models/like.model.js";
 import { Video } from "../models/video.model.js";
 
 const toggleVideoLike = HandleAsync(async (req, res) => {
-    // user wants to like a video, we will get the video id from the params
-    // userId can be found in req.user
-    // toggle like on a video
     const {videoId} = req.params
     const userId = req.user?._id
     if(!mongoose.isValidObjectId(videoId)){
@@ -17,8 +15,6 @@ const toggleVideoLike = HandleAsync(async (req, res) => {
     if(!userId){
         throw new ApiError(401, "User not found") 
     }
-    // i have the video id and i have the user id
-    // just find the like document
     const video = await Video.findById(videoId);
 
     if (!video) {
@@ -60,7 +56,6 @@ const toggleVideoLike = HandleAsync(async (req, res) => {
 })
 
 const toggleCommentLike = HandleAsync(async (req, res) => {
-    //TODO: toggle like on comment
     
     const {commentId} = req.params
     const userId = req.user?._id
@@ -107,7 +102,6 @@ const toggleCommentLike = HandleAsync(async (req, res) => {
 
 const toggleTweetLike = HandleAsync(async (req, res) => {
     const {tweetId} = req.params
-    //TODO: toggle like on tweet
     const userId = req.user?._id
     if(!mongoose.isValidObjectId(tweetId)){
         throw new ApiError(400, "Not a valid tweet id")
@@ -151,7 +145,6 @@ const toggleTweetLike = HandleAsync(async (req, res) => {
 )
 
 const getLikedVideos = HandleAsync(async (req, res) => {
-    //TODO: get all liked videos
     const userid = req.user?._id
     if(!mongoose.isValidObjectId(userid)){
         throw new ApiError(400,"Wrong type of user id or invalid user id")
@@ -164,6 +157,7 @@ const getLikedVideos = HandleAsync(async (req, res) => {
             },
             
         },
+        { $sort: { createdAt: -1, _id: -1 } },
         {
             $lookup:{
                 from: "videos",
@@ -179,7 +173,10 @@ const getLikedVideos = HandleAsync(async (req, res) => {
             $replaceRoot:{
                 newRoot:"$VideoDetails"
             }
-        }
+        },
+        { $match: { isPublished: true } },
+        { $skip: paging(req).skip },
+        { $limit: paging(req).limit }
     ])
     return res.status(200).json(
     new ApiResponse(

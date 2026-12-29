@@ -1,3 +1,8 @@
+import { withLikes } from "../utils/query.js"
+import { Comment } from "../models/comment.model.js"
+import { Like } from "../models/like.model.js"
+import { Playlist } from "../models/playlist.model.js"
+import { User } from "../models/user.model.js"
 import { ApiError } from "../utils/ApiError.js";
 import { HandleAsync } from "../utils/HandleAsync.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js"
@@ -8,52 +13,46 @@ import deletefromcloudinary from "../utils/deletefromcloudinary.js";
 
 const getAllVideos = HandleAsync(async (req, res) => {
     const { page = 1, limit = 10, query, sortBy, sortType, userId } = req.query
-    //TODO: get all videos based on query, sort, pagination
 
-    // to filter videos on the basis of title containing the query word and owner ahving the same id as the certain user
     const filter = {
-        isPublished:true,
+        ...(!(userId && String(req.user?._id) === userId) && { isPublished: true }),
         ...(userId && {owner : userId}),
         ...(query && {
-            title : {$regex : query, $options : "i"}, // i helps in ignoring the casing
+            title : {$regex : String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options : "i"},
         }),
         
     }
 
-    // let's now set up the sort functions to get either deswcending or ascending order of values on a page
     const sortOptions = {}
-    if(sortBy){
+    if(userId && !mongoose.isValidObjectId(userId)) throw new ApiError(400, "Invalid user id")
+    const size = Math.min(Math.max(parseInt(limit) || 10, 1), 50)
+    const pageNo = Math.max(parseInt(page) || 1, 1)
+    if(["createdAt", "views", "duration", "title"].includes(sortBy)){
         sortOptions[sortBy] = sortType === "asc" ? 1 : -1
     }
 
     const videos = await Video.find(filter)
     .sort(sortOptions)
-    .skip((Number(page) - 1)*Number(limit))
-    .limit(Number(limit))
+    .skip((pageNo - 1) * size)
+    .limit(size)
+    .populate("owner", "username avatar")
 
     return res.status(200).json(new ApiResponse(200, videos , "All videos fetched successfully"))
-
 
 })
 
 const publishAvideo = HandleAsync(async (req, res) => {
     const {title, description} = req.body
-    // to uplaod video use upload.single
-    // to get video, i can't use the title as two videos can have same title and description
-    // there should be the video in the req itsef
     if(!title || !description){
         throw new ApiError(400, {} , "need title, thumbnail and description")
     }
 
-
     
-    //* get video file
     const videoFile = req.files?.videoFile?.[0];
     
     if(!videoFile){
         throw new ApiError(400, {} , "need video")
     }
-    //* upload on cloudinary
     const uploadVideo = await uploadOnCloudinary(videoFile.path)
     
     if(!uploadVideo || !uploadVideo.secure_url){
@@ -69,13 +68,13 @@ const publishAvideo = HandleAsync(async (req, res) => {
     if(!uploadThumbnail || !uploadThumbnail.secure_url){
         throw new ApiError(400, {} , "Thumbnail upload on cloudinary failed")
     }
-    //* create video document
     const video = await Video.create(
         {
             title,
             description,
             thumbnail : uploadThumbnail.secure_url,
             videoUrl : uploadVideo.secure_url,
+            duration : uploadVideo.duration || 0,
             owner : req.user?._id
     }
     )
@@ -90,12 +89,18 @@ const getVideoById = HandleAsync(async (req, res) => {
     if(!mongoose.Types.ObjectId.isValid(videoId)){
         throw new ApiError(400, {} , "Invalid video id")
     }
-    //TODO: get video by id
-    const video = await Video.findById(videoId).populate("owner", "username avatar")
+    const video = await Video.findOne({ _id: videoId, $or: [{ isPublished: true }, ...(req.user ? [{ owner: req.user._id }] : [])] }).populate("owner", "username avatar")
     if(!video){
         throw new ApiError(404, {} , "Video can't be fetched")
     }
-    return res.status(200).json(new ApiResponse(200, video, "video fetched successfully"))
+    return res.status(200).json(new ApiResponse(200, (await withLikes([video.toObject()], "video", req.user?._id))[0], "video fetched successfully"))
+})
+
+const addView = HandleAsync(async (req, res) => {
+    const { videoId } = req.params
+    if(!mongoose.isValidObjectId(videoId)) throw new ApiError(400, "Invalid video id")
+    await Video.updateOne({ _id: videoId, isPublished: true }, { $inc: { views: 1 } })
+    return res.status(200).json(new ApiResponse(200, {}, "View counted"))
 })
 
 const updateVideo = HandleAsync(async (req, res) => {
@@ -112,7 +117,6 @@ const updateVideo = HandleAsync(async (req, res) => {
     if(!existingVideo.owner.equals(req.user._id)){
         throw new ApiError(403, "Unauthorized");
     }
-    //TODO: update video details like title, description, thumbnail
     const {newTitle, newDescription} = req.body
     const newThumbnailPath = req.file?.path
     let updatedthumbnail = null
@@ -136,7 +140,7 @@ const updateVideo = HandleAsync(async (req, res) => {
         {
             $set : updateFields
         },
-        {new : true},
+        {new : true, runValidators : true},
     )
     if(!video){
         throw new ApiError(400, {} , "Unable to update the video")
@@ -164,26 +168,19 @@ const deleteVideo = HandleAsync(async (req, res) => {
     if(!deletedVideo){
         throw new ApiError(404 , {} , "video doesn't exist in the database")
     }
-    if(deletedVideo.publicId){
-        try {
-            await deletefromcloudinary(deletedVideo.publicId)
-        } catch (error) {
-            console.log(error.message)
-        }
-    }
+    const commentIds = await Comment.find({ video: videoId }).distinct("_id")
+    await Promise.all([
+        Like.deleteMany({ $or: [{ video: videoId }, { comment: { $in: commentIds } }] }),
+        Comment.deleteMany({ video: videoId }),
+        Playlist.updateMany({ videos: videoId }, { $pull: { videos: videoId } }),
+        User.updateMany({ watchHistory: videoId }, { $pull: { watchHistory: videoId } }),
+        deletefromcloudinary(deletedVideo.videoUrl),
+        deletefromcloudinary(deletedVideo.thumbnail),
+    ])
     return res.status(200).json(new ApiResponse(200, deletedVideo , "video is deleted from the databse successfully"))
 })
 
 const toggleUploadStatus = HandleAsync(async (req, res) => {
-    // update toggle status means is it private or public , not including restricted for now
-    // we will need to get the video after getting the video we only need to set it's isPublushed status to false or true weather what we want 
-    /*
-    isPublished:{
-        type : Boolean,
-        default:true
-    }
-    */
-   // we can get videoId by req.params
    const { videoId } = req.params
    if(!videoId){
     throw new ApiError(400 , "can not get the video id or video id not found")
@@ -208,7 +205,7 @@ const toggleUploadStatus = HandleAsync(async (req, res) => {
 				isPublished : {$not : "$isPublished"}
 			}
 		}
-	], {new : true}
+	], {new : true, updatePipeline: true}
    )
    if(!toggledVideo){
 	throw new ApiError(400 , "video status can't be toggeled")
@@ -220,6 +217,7 @@ export {
     publishAvideo,
     getAllVideos,
     getVideoById,
+    addView,
     updateVideo,
     deleteVideo,
 	toggleUploadStatus

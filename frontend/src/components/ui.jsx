@@ -34,10 +34,9 @@ export function useAsync(fn, deps = []) {
   }
 }
 
-// The video list endpoint doesn't populate `owner`, so each card lazily resolves it (cached).
 export function VideoCard({ v }) {
-  const [owner, setOwner] = useState(null)
-  useEffect(() => { api.ownerOf(v._id).then(setOwner) }, [v._id])
+  const [owner, setOwner] = useState(v.owner?.username ? v.owner : null)
+  useEffect(() => { if (!v.owner?.username) api.ownerOf(v._id).then(setOwner) }, [v._id, v.owner])
   return (
     <Link to={`/watch/${v._id}`} className="card vid">
       <div className="thumb"><img src={v.thumbnail} alt="" loading="lazy" /><span className="tag">{dur(v.duration)}</span></div>

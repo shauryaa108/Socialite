@@ -1,10 +1,28 @@
-import { useEffect, useState } from 'react'
+import FileInput from '../components/FileInput.jsx'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
+import EditText from '../components/EditText.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { Spinner, ErrorBox, Empty, ago, useAsync } from '../components/ui.jsx'
+import { Spinner, ErrorBox, Empty, ago, useAsync, VideoGrid } from '../components/ui.jsx'
 
-export default function Watch() {
+export default function WatchPage() {
+  const { id } = useParams()
+  return <Watch key={id} />
+}
+
+function UpNext({ id }) {
+  const r = useAsync(() => api.videos({ limit: 12, sortBy: 'createdAt', sortType: 'desc' }), [])
+  const list = (r.data || []).filter((x) => x._id !== id)
+  return (
+    <aside className="upnext">
+      <h3>Up next</h3>
+      {list.length ? <VideoGrid videos={list} /> : !r.loading && <p className="muted">No other videos yet.</p>}
+    </aside>
+  )
+}
+
+function Watch() {
   const { id } = useParams()
   const { user } = useAuth()
   const nav = useNavigate()
@@ -15,13 +33,26 @@ export default function Watch() {
   const [lists, setLists] = useState([])
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
+  const [editing, setEditing] = useState(false)
   const [msg, setMsg] = useState(null)
   const ownerId = video.data?.owner?._id
 
-  useEffect(() => { // no "am I liked/subscribed?" endpoints exist, so derive from the list endpoints
+  const counted = useRef(null)
+  useEffect(() => {
+    if (counted.current === id) return
+    counted.current = id
+    api.addView(id).catch(() => {})
+  }, [id])
+  const [shared, setShared] = useState('')
+  const share = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); setShared('Link copied') }
+    catch { setShared(window.location.href) }
+  }
+  useEffect(() => { if (user) api.addHistory(id).catch(() => {}) }, [id, user])
+  useEffect(() => { setLiked(!!video.data?.liked) }, [video.data?._id, video.data?.liked])
+  useEffect(() => {
     if (!user) return
-    api.likedVideos().then((l) => setLiked(l.some((x) => x._id === id))).catch(() => {})
-    api.playlists(user._id).then(setLists).catch(() => {})
+    api.playlists(user._id, 1, 50).then(setLists).catch(() => {})
   }, [user, id])
   useEffect(() => {
     if (user && ownerId) api.subscribed().then((c) => setSubbed(c.some((x) => x.user_id === ownerId))).catch(() => {})
@@ -32,7 +63,7 @@ export default function Watch() {
     setMsg(null)
     try { await fn() } catch (e) { setMsg(e.message) }
   }
-  const like = guard(async () => { await api.likeVideo(id); setLiked((v) => !v) })
+  const like = guard(async () => { await api.likeVideo(id); video.setData((d) => ({ ...d, liked: !d.liked, likes: d.likes + (d.liked ? -1 : 1) })) })
   const sub = guard(async () => { await api.toggleSub(ownerId); setSubbed((v) => !v) })
   const toggleList = (l) => guard(async () => {
     const has = l.videos?.includes(id)
@@ -50,30 +81,73 @@ export default function Watch() {
   if (video.error) return <ErrorBox error={video.error} onRetry={video.reload} />
   const v = video.data
   return (
+    <div className="theatre">
     <div className="watch">
-      <video className="player" src={v.videoUrl} poster={v.thumbnail} controls />
+      <div className="screen">
+        <div className="glow" style={{ backgroundImage: `url("${v.thumbnail}")` }} />
+        <video className="player" src={v.videoUrl} poster={v.thumbnail} controls />
+      </div>
       <h1>{v.title}</h1>
       <div className="row between wrap">
         <Link to={`/c/${v.owner.username}`} className="me"><img src={v.owner.avatar} alt="" />{v.owner.username}</Link>
         <div className="row">
           {user?._id !== ownerId && <button className={`btn sm ${subbed ? 'ghost' : ''}`} onClick={sub}>{subbed ? 'Subscribed' : 'Subscribe'}</button>}
-          <button className={`btn sm ${liked ? '' : 'ghost'}`} onClick={like}>{liked ? '♥ Liked' : '♡ Like'}</button>
+          <button className={`btn sm ${liked ? '' : 'ghost'}`} onClick={like}>{liked ? '♥' : '♡'} {v.likes}</button>
           <button className="btn sm ghost" onClick={guard(async () => setOpen((o) => !o))}>＋ Save</button>
+          <button className="btn sm ghost" onClick={share}>Share</button>
         </div>
       </div>
+      {user && user._id === ownerId && (
+        <div className="row">
+          <button className="btn sm ghost" onClick={guard(async () => { const n = await api.togglePublish(id); video.setData((d) => ({ ...d, isPublished: n.isPublished })) })}>{v.isPublished ? 'Hide video' : 'Publish video'}</button>
+          <button className="btn sm ghost" onClick={() => setEditing((e) => !e)}>Edit details</button>
+          <button className="link" onClick={guard(async () => { if (!window.confirm('Delete this video for good?')) return; await api.deleteVideo(id); nav('/') })}>Delete video</button>
+        </div>
+      )}
+      {editing && user?._id === ownerId && (
+        <form className="card pop" onSubmit={(e) => {
+          e.preventDefault()
+          const form = new FormData(e.currentTarget)
+          if (!form.get('thumbnail').size) form.delete('thumbnail')
+          guard(async () => {
+            const n = await api.editVideo(id, form)
+            video.setData((d) => ({ ...d, title: n.title, description: n.description, thumbnail: n.thumbnail }))
+            setEditing(false)
+          })()
+        }}>
+          <input name="newTitle" required maxLength={120} defaultValue={v.title} aria-label="Title" />
+          <textarea name="newDescription" required maxLength={5000} rows={4} defaultValue={v.description} aria-label="Description" />
+          <FileInput name="thumbnail" type="file" accept="image/*" aria-label="New thumbnail" />
+          <button className="btn sm self-end">Save changes</button>
+        </form>
+      )}
+      {shared && <p className="muted" role="status">{shared}</p>}
       {msg && <ErrorBox error={{ message: msg }} />}
       {open && (
-        <div className="card pop">
-          <h4>Save to playlist</h4>
-          {lists.length === 0 && <p className="muted">No playlists yet.</p>}
-          {lists.map((l) => (
-            <label key={l._id} className="check"><input type="checkbox" checked={!!l.videos?.includes(id)} onChange={() => toggleList(l)} />{l.name}</label>
-          ))}
-          <div className="row"><input placeholder="New playlist name" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn sm" onClick={create}>Create</button></div>
-        </div>
+        <dialog className="card modal" aria-label="Save to playlist" ref={(d) => { if (d && !d.open) d.showModal() }}
+          onClose={() => setOpen(false)} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+          <div className="pop">
+            <div className="row between">
+              <h3>Save to playlist</h3>
+              <button className="btn sm ghost" aria-label="Close" onClick={(e) => e.currentTarget.closest('dialog').close()}>✕</button>
+            </div>
+            {lists.length === 0 && <p className="muted">No playlists yet. Name your first one below.</p>}
+            {lists.map((l) => (
+              <label key={l._id} className="check"><input type="checkbox" checked={!!l.videos?.includes(id)} onChange={() => toggleList(l)} />{l.name}</label>
+            ))}
+            <form className="row" onSubmit={(e) => { e.preventDefault(); create() }}>
+              <input placeholder="New playlist name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+              <button className="btn sm ghost">Create</button>
+            </form>
+            {msg && <ErrorBox error={{ message: msg }} />}
+            <button className="btn self-end" onClick={(e) => e.currentTarget.closest('dialog').close()}>Done</button>
+          </div>
+        </dialog>
       )}
       <div className="card desc"><b>{v.views ?? 0} views · {ago(v.createdAt)}</b><p>{v.description}</p></div>
       <Comments videoId={id} />
+    </div>
+    <UpNext id={id} />
     </div>
   )
 }
@@ -85,6 +159,12 @@ function Comments({ videoId }) {
   const [more, setMore] = useState(false)
   const [text, setText] = useState('')
   const [state, setState] = useState({ loading: true, error: null })
+  const [editId, setEditId] = useState(null)
+  const patch = (cid, change) => setItems((p) => p.map((x) => (x._id === cid ? { ...x, ...change } : x)))
+  const likeComment = async (c) => {
+    try { await api.likeComment(c._id); patch(c._id, { liked: !c.liked, likes: (c.likes || 0) + (c.liked ? -1 : 1) }) }
+    catch (error) { setState((s) => ({ ...s, error })) }
+  }
 
   useEffect(() => {
     let live = true
@@ -114,10 +194,13 @@ function Comments({ videoId }) {
       {state.error && <ErrorBox error={state.error} />}
       {items.map((c) => (
         <div key={c._id} className="comment">
-          {/* the comments endpoint returns owner as a bare id, so we can only label the viewer's own */}
-          <b>{c.owner === user?._id ? 'You' : 'Member'}</b> <span className="muted">{ago(c.createdAt)}</span>
-          <p>{c.content}</p>
-          {c.owner === user?._id && <button className="link" onClick={() => del(c)}>Delete</button>}
+          <b>{c.owner?.username || 'Member'}</b> <span className="muted">{ago(c.createdAt)}</span>
+          {editId === c._id
+            ? <EditText initial={c.content} max={1000} onSave={async (content) => { await api.editComment(c._id, content); patch(c._id, { content }) }} onCancel={() => setEditId(null)} />
+            : <p>{c.content}</p>}
+          {user && <button className="btn sm ghost" onClick={() => likeComment(c)}>{c.liked ? '♥' : '♡'} {c.likes || 0}</button>}{' '}
+          {user && (c.owner?._id || c.owner) === user._id && <button className="link" onClick={() => setEditId(c._id)}>Edit</button>}{' '}
+          {user && (c.owner?._id || c.owner) === user._id && <button className="link" onClick={() => del(c)}>Delete</button>}
         </div>
       ))}
       {state.loading && <Spinner />}

@@ -16,18 +16,18 @@ const userSchema = new mongoose.Schema({
         required:true,
         unique: true,
     },
-    fullName: {
+    fullName: { maxlength: 80,
         type: String,
         required:true,
         trim: true,
         index: true
     },
     avatar: {
-        type: String, // cloudnary link
+        type: String,
         required:true,
     },
     coverImage: {
-        type: String, // cloudnary link
+        type: String,
     },
     password: {
         type: String, 
@@ -36,15 +36,11 @@ const userSchema = new mongoose.Schema({
     refreshtoken: {
         type: String, 
     },
-    watchHistory:{
+    watchHistory: [{
         type : mongoose.Types.ObjectId,
-        ref: "Videos"
-    }
+        ref: "Video"
+    }]
 },{timestamps:true})
-
-
-//use for encrypting password
-
 
 userSchema.pre("save", async function () {
     if (!this.isModified("password")) return;
@@ -52,10 +48,7 @@ userSchema.pre("save", async function () {
     this.password = await bcrypt.hash(this.password, 10);
 });
 
-//custom methods
 userSchema.methods.isPasswordCorrect = async function (password) {
-    console.log(password)  
-    console.log(this.password)  
     return await bcrypt.compare(password, this.password)
 }
 
@@ -73,7 +66,6 @@ userSchema.methods.generate_access_token = function(){
 )
 }
 
-// refresh tokens take less information
 userSchema.methods.generate_refresh_token =  function(){
     return jwt.sign({
         _id : this._id
@@ -84,7 +76,5 @@ userSchema.methods.generate_refresh_token =  function(){
     }
 )
 }
-
-// we don't pass access token in database we only use them for our use cases
 
 export const User = mongoose.model("User", userSchema)

@@ -1,11 +1,14 @@
 import { Router } from "express";
-import { registerUser, loginUser, loggedout, refreshAccessToken, changeCurrentPassword, updateAccountDetails, updateUserAvatar, updateUserCoverImage, getUserChannelProfile, getWatchHistory, getCurrentUser } from "../controllers/user.controller.js";
+import { registerUser, loginUser, loggedout, refreshAccessToken, changeCurrentPassword, updateAccountDetails, updateUserAvatar, updateUserCoverImage, getUserChannelProfile, getWatchHistory, getCurrentUser, addToHistory } from "../controllers/user.controller.js";
 import { upload } from "../middleware/multer.middleware.js";
 import { verifyJWT } from "../middleware/auth.middleware.js";
 
-const router = Router()
+import { limit } from "../middleware/limit.middleware.js";
 
-router.route("/register").post(
+const router = Router()
+router.post("/watch-history/:videoId", verifyJWT, addToHistory)
+
+router.route("/register").post(limit(10, 60),
     upload.fields([
         { 
             name : "avatar",
@@ -18,9 +21,8 @@ router.route("/register").post(
     ]),
     registerUser)
 
-router.route("/login").post(loginUser)
+router.route("/login").post(limit(20, 15), loginUser)
 
-//secured routes
 router.route("/logout").post(verifyJWT, loggedout)
 router.route("/refresh-token").post(refreshAccessToken)
 router.route("/change-password").patch(verifyJWT , changeCurrentPassword)
@@ -30,6 +32,5 @@ router.route("/update-avatar").patch(verifyJWT , upload.single("avatar"), update
 router.route("/update-cover-image").patch(verifyJWT , upload.single("coverImage") , updateUserCoverImage)
 router.route("/c/:username").get(getUserChannelProfile)
 router.route("/watch-history").get(verifyJWT , getWatchHistory)
-
 
 export {router}

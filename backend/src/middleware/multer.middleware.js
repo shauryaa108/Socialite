@@ -15,4 +15,12 @@ const FileUsingMulter = multer.diskStorage({
     }
 });
 
-export const upload = multer({ storage: FileUsingMulter });
+export const upload = multer({
+    storage: FileUsingMulter,
+    limits: { fileSize: 100 * 1024 * 1024, files: 2 },
+    fileFilter: (req, file, cb) => {
+        const type = file.fieldname === "videoFile" ? "video/" : "image/"
+        if (file.mimetype.startsWith(type)) return cb(null, true)
+        cb(Object.assign(new Error(`${file.fieldname} must be ${type === "video/" ? "a video" : "an image"}`), { status: 400 }))
+    }
+});

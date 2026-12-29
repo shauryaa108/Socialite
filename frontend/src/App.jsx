@@ -7,6 +7,8 @@ import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Upload from './pages/Upload.jsx'
 import Channel from './pages/Channel.jsx'
+import History from './pages/History.jsx'
+import Settings from './pages/Settings.jsx'
 import Community from './pages/Community.jsx'
 
 export default function App() {
@@ -20,6 +22,8 @@ export default function App() {
         <Route path="register" element={<Register />} />
         <Route element={<RequireAuth />}>
           <Route path="upload" element={<Upload />} />
+          <Route path="history" element={<History />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="community" element={<Community />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

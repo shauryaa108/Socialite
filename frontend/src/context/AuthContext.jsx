@@ -17,7 +17,6 @@ export function AuthProvider({ children }) {
   }, [])
 
   const login = useCallback(async (identifier, password) => {
-    // backend accepts `username` OR `email`; send only the one we have
     const body = identifier.includes('@') ? { email: identifier, password } : { username: identifier, password }
     const data = await api.login(body)
     tokens.set({ accesstoken: data.accesstoken, refreshtoken: data.refreshtoken })
@@ -25,7 +24,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   const register = useCallback(async (form, identifier, password) => {
-    await api.register(form) // register does not sign in, so do it right after
+    await api.register(form)
     await login(identifier, password)
   }, [login])
 

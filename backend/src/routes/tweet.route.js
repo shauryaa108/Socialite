@@ -1,5 +1,6 @@
 import {
     createTweet,
+    getFeed,
     getUserTweets,
     updateTweet,
     deleteTweet
@@ -10,6 +11,7 @@ import { verifyJWT } from "../middleware/auth.middleware.js";
 
 const router = Router()
 
+router.get('/feed', verifyJWT, getFeed);
 router.route('/publish').post(verifyJWT, createTweet);
 router.route('/user/:userId').get(verifyJWT, getUserTweets);
 router.route('/:tweetId')

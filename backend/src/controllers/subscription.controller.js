@@ -5,7 +5,6 @@ import {ApiError} from "../utils/ApiError.js"
 import {ApiResponse} from "../utils/ApiResponse.js"
 import { HandleAsync } from "../utils/HandleAsync.js"
 
-
 const toggleSubscription = HandleAsync(async (req, res) => {
     const {channelId} = req.params
     if (!mongoose.isValidObjectId(channelId)) {
@@ -33,14 +32,9 @@ const toggleSubscription = HandleAsync(async (req, res) => {
         new ApiResponse(200, {}, "Unsuscribed")
     )
 
-    // TODO: toggle subscription
-    // channelId is just another user id
-    // in case of subscription our query will be simple
-    // if current user is subscribed, unsubscribe then else subscribe
     
 })
 
-// controller to return subscriber list of a channel
 const getUserChannelSubscribers = HandleAsync(async (req, res) => {
     const {channelId} = req.params
     if(!mongoose.isValidObjectId(channelId)){
@@ -75,17 +69,8 @@ const getUserChannelSubscribers = HandleAsync(async (req, res) => {
         new ApiResponse(200, subscribers, "Subscribers fetched successfully")
     )
 
-
-
-
-
-    // to get all subscribers we need to find documents with all of them having channel as channelId
-    // then project the subscriber i.e. userId 
-    // we will have an array of userIds
-    // we can either make an query to have an array of object with all of the user documents which will be better for frontend
 })
 
-// controller to return channel list to which user has subscribed
 const getSubscribedChannels = HandleAsync(async (req, res) => {
     const subscriberId = req.user?._id
     if(!mongoose.isValidObjectId(subscriberId)){

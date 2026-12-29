@@ -7,7 +7,7 @@ const tweetSchema = new mongoose.Schema({
         ref : "User",
         required : true
     },
-    content : {
+    content : { maxlength: 500,
         type : String,
         required : true
     }

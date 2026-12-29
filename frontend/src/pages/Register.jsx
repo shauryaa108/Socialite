@@ -1,3 +1,4 @@
+import FileInput from '../components/FileInput.jsx'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -15,7 +16,7 @@ export default function Register() {
 
   const submit = async (e) => {
     e.preventDefault()
-    if (!avatar) return setErr(new Error('An avatar image is required.')) // backend crashes (500) without one
+    if (!avatar) return setErr(new Error('An avatar image is required.'))
     const form = new FormData()
     Object.entries(f).forEach(([k, v]) => form.append(k, v.trim ? v.trim() : v))
     form.append('avatar', avatar)
@@ -31,8 +32,8 @@ export default function Register() {
       <label>Username<input required value={f.username} onChange={set('username')} /></label>
       <label>Email<input required type="email" value={f.email} onChange={set('email')} /></label>
       <label>Password<input required type="password" minLength={6} value={f.password} onChange={set('password')} /></label>
-      <label>Avatar (required)<input type="file" accept="image/*" onChange={(e) => setAvatar(e.target.files[0])} /></label>
-      <label>Cover image (optional)<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files[0])} /></label>
+      <label>Avatar (required)<FileInput type="file" accept="image/*" onChange={(e) => setAvatar(e.target.files[0])} /></label>
+      <label>Cover image (optional)<FileInput type="file" accept="image/*" onChange={(e) => setCover(e.target.files[0])} /></label>
       {err && <ErrorBox error={err} />}
       <button className="btn" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
       <p className="muted">Already a member? <Link to="/login">Sign in</Link></p>

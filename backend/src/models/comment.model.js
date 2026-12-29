@@ -3,7 +3,7 @@ import { Video } from "./video.model.js";
 import { User } from "./user.model.js";
 
 const commentSchema = new mongoose.Schema({
-    content : {
+    content : { maxlength: 1000,
         type : String,
         required : true
     },

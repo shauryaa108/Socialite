@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../context/AuthContext.jsx'
 import { Spinner, Empty, ErrorBox, VideoGrid, useAsync } from '../components/ui.jsx'
+import Paged from '../components/Paged.jsx'
 import { Tweet } from './Community.jsx'
 
 export default function Channel() {
@@ -17,7 +18,7 @@ export default function Channel() {
   const mine = !!user && c?._id === user._id
 
   useEffect(() => { setTab('videos'); setDelta(0) }, [username])
-  useEffect(() => { // `isSubscribed` from the channel endpoint is always false (route isn't behind verifyJWT)
+  useEffect(() => {
     if (user && c) api.subscribed().then((l) => setSubbed(l.some((x) => x.user_id === c._id))).catch(() => {})
   }, [user, c])
 
@@ -40,7 +41,7 @@ export default function Channel() {
       {tab === 'posts' && <Posts c={c} user={user} />}
       {tab === 'dashboard' && <Stats id={c._id} />}
       {tab === 'playlists' && <Playlists id={c._id} />}
-      {tab === 'liked' && <Videos fetcher={api.likedVideos} empty="You haven't liked any videos yet." />}
+      {tab === 'liked' && <Paged load={api.likedVideos} size={12} empty="You haven't liked any videos yet.">{(items) => <VideoGrid videos={items} />}</Paged>}
     </>
   )
 }
@@ -53,11 +54,13 @@ function Videos({ fetcher, empty = 'No videos yet.' }) {
 }
 
 function Posts({ c, user }) {
-  const r = useAsync(() => (user ? api.userTweets(c._id) : Promise.reject(new Error('Sign in to view posts.'))), [c._id, user?._id])
-  if (r.loading) return <Spinner />
-  if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} />
+  if (!user) return <Empty>Sign in to view posts.</Empty>
   const author = { user_id: c._id, username: c.username, avatar: c.avatar }
-  return r.data.length ? <div className="narrow">{r.data.map((t) => <Tweet key={t._id} t={{ ...t, author }} me={user} onDelete={(id) => r.setData((d) => d.filter((x) => x._id !== id))} />)}</div> : <Empty>No posts yet.</Empty>
+  return (
+    <Paged key={c._id} load={(page) => api.userTweets(c._id, page)} empty="No posts yet.">
+      {(items, setItems) => <div className="narrow">{items.map((t) => <Tweet key={t._id} t={{ ...t, author }} me={user} onDelete={(id) => setItems((d) => d.filter((x) => x._id !== id))} />)}</div>}
+    </Paged>
+  )
 }
 
 function Stats({ id }) {
@@ -75,22 +78,22 @@ function Stats({ id }) {
 }
 
 function Playlists({ id }) {
-  const r = useAsync(() => api.playlists(id), [id])
   const [open, setOpen] = useState(null)
-  if (r.loading) return <Spinner />
-  if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} />
-  if (!r.data.length) return <Empty>No playlists yet. Create one from any video’s “Save” menu.</Empty>
   return (
-    <>
-      <div className="grid">
-        {r.data.map((p) => (
-          <button key={p._id} className="card plist" onClick={() => setOpen(open === p._id ? null : p._id)}>
-            <h3>{p.name}</h3><p className="muted">{p.videos.length} video{p.videos.length === 1 ? '' : 's'}{p.description ? ` · ${p.description}` : ''}</p>
-          </button>
-        ))}
-      </div>
-      {open && <PlaylistVideos key={open} ids={r.data.find((p) => p._id === open).videos} />}
-    </>
+    <Paged load={(page) => api.playlists(id, page)} size={12} empty="No playlists yet. Create one from any video’s Save menu.">
+      {(items) => (
+        <>
+          <div className="grid">
+            {items.map((p) => (
+              <button key={p._id} className="card plist" onClick={() => setOpen(open?._id === p._id ? null : p)}>
+                <h3>{p.name}</h3><p className="muted">{p.videos.length} video{p.videos.length === 1 ? '' : 's'}</p>
+              </button>
+            ))}
+          </div>
+          {open && <PlaylistVideos key={open._id} ids={open.videos} />}
+        </>
+      )}
+    </Paged>
   )
 }
 

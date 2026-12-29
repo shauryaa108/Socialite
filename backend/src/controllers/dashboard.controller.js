@@ -7,17 +7,14 @@ import {ApiResponse} from "../utils/ApiResponse.js"
 import {HandleAsync} from "../utils/HandleAsync.js"
 
 const getChannelStats = HandleAsync(async (req, res) => {
-    // TODO: Get the channel stats like total video views, total subscribers, total videos, total likes etc.
-    // get vidoes
-    // for each video extract it's views and add it all in total views - nested query
-    // total videos - easy(can be nested with total views one)
-    // total likes - also can be nested with total views query
     const userId = req.user?._id
     const { channelId } = req.params
+    if (String(req.user._id) !== channelId) {
+        throw new ApiError(403, "You can only view your own dashboard")
+    }
     if (!mongoose.isValidObjectId(channelId)) {
         throw new ApiError(400, "Invalid channel ID");
     }
-    // total subscribers count
      const subscriberCount = await Subscription.countDocuments({
         channel: channelId
     })
@@ -64,8 +61,10 @@ const getChannelStats = HandleAsync(async (req, res) => {
 })
 
 const getChannelVideos = HandleAsync(async (req, res) => {
-    // TODO: Get all the videos uploaded by the channel
     const { channelId } = req.params
+    if (String(req.user._id) !== channelId) {
+        throw new ApiError(403, "You can only view your own dashboard")
+    }
     if (!mongoose.isValidObjectId(channelId)) {
         throw new ApiError(400, "Invalid channel ID");
     }
