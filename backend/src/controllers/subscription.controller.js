@@ -4,6 +4,7 @@ import { Subscription } from "../models/subscription.model.js"
 import {ApiError} from "../utils/ApiError.js"
 import {ApiResponse} from "../utils/ApiResponse.js"
 import { HandleAsync } from "../utils/HandleAsync.js"
+import { invalidateStats } from "../utils/redis.js"
 
 const toggleSubscription = HandleAsync(async (req, res) => {
     const {channelId} = req.params
@@ -28,6 +29,7 @@ const toggleSubscription = HandleAsync(async (req, res) => {
         )
     }
     const deletedSubscriber = await Subscription.findByIdAndDelete(subscribe[0]._id)
+    await invalidateStats();
     return res.status(200).json(
         new ApiResponse(200, {}, "Unsuscribed")
     )

@@ -5,7 +5,8 @@ import {Like} from "../models/like.model.js"
 import {ApiError} from "../utils/ApiError.js"
 import {ApiResponse} from "../utils/ApiResponse.js"
 import {HandleAsync} from "../utils/HandleAsync.js"
-
+import { redis } from "../utils/redis_config.js"
+import { getkeyandset, invalidateVideoLists } from "../utils/redis.js"
 const getChannelStats = HandleAsync(async (req, res) => {
     const userId = req.user?._id
     const { channelId } = req.params
@@ -15,49 +16,26 @@ const getChannelStats = HandleAsync(async (req, res) => {
     if (!mongoose.isValidObjectId(channelId)) {
         throw new ApiError(400, "Invalid channel ID");
     }
-     const subscriberCount = await Subscription.countDocuments({
-        channel: channelId
-    })
-    const totalVideos = await Video.countDocuments({
-        owner: channelId
-    })
-    const Likes = await Video.aggregate([
-        {
-            $match : {
-                owner : new mongoose.Types.ObjectId(channelId)
-            }
-        },{
-            $lookup : {
-                from : "likes",
-                localField : "_id",
-                foreignField: "video",
-                as : "VideoLikes"
-            }
-        },{
-            $project : {
-                views : 1,
-                likeCount : {$size : "$VideoLikes"}
-            }
-        },{
-            $group: {
-                _id : null,
-                totalViews : {$sum : "$views"},
-                totalLikes : {$sum : "$likeCount"}
-            }
+    const statsKey = (channelId) => `channel:stats:${channelId}`
+    const stats = await getkeyandset(statsKey(channelId), async () => {
+        const [subscriberCount, totalVideos, totals] = await Promise.all([
+            Subscription.countDocuments({ channel: channelId }),
+            Video.countDocuments({ owner: channelId }),
+            Video.aggregate([
+                { $match: { owner: new mongoose.Types.ObjectId(channelId) } },
+                { $lookup: { from: "likes", localField: "_id", foreignField: "video", as: "likes" } },
+                { $group: { _id: null, views: { $sum: "$views" }, likes: { $sum: { $size: "$likes" } } } }
+            ])
+        ])
+        return {
+            subscriberCount,
+            totalVideos,
+            totalViews: totals[0]?.views || 0,
+            totalLikes: totals[0]?.likes || 0
         }
-    ])
-    const totalLikes = Likes[0]?.totalLikes || 0
-    const totalViews = Likes[0]?.totalViews || 0
-    return res.status(200).json(
-        new ApiResponse(200, {
-                totalLikes,
-                totalVideos,
-                totalViews,
-                subscriberCount
-            },
-            "Channel Analytics fetched successfully"
-        )
-    )
+    }, 300)
+
+    return res.status(200).json(new ApiResponse(200, stats, "Channel Analytics fetched successfully"))
 })
 
 const getChannelVideos = HandleAsync(async (req, res) => {
@@ -68,7 +46,9 @@ const getChannelVideos = HandleAsync(async (req, res) => {
     if (!mongoose.isValidObjectId(channelId)) {
         throw new ApiError(400, "Invalid channel ID");
     }
-    const videos = await Video.aggregate([
+    const videosKey = (channelId) => `channel:videos:${channelId}`
+    const videos = await getkeyandset(videosKey(channelId), async () => {
+        return await Video.aggregate([
         {
             $match : {
                 owner : new mongoose.Types.ObjectId(channelId)
@@ -84,6 +64,7 @@ const getChannelVideos = HandleAsync(async (req, res) => {
             }
         }
     ])
+    }, 300)
     return res.status(200).json(
         new ApiResponse(200, videos, "All videos fetched")
     )

@@ -38,6 +38,7 @@ const toggleVideoLike = HandleAsync(async (req, res) => {
                 "Unable to remove the like"
             )
         }
+        await invalidateStats();
         return res.status(200).json(
             new ApiResponse(200, deletedLike, "Like by remvoed successfully")
         )
@@ -47,7 +48,7 @@ const toggleVideoLike = HandleAsync(async (req, res) => {
         video: new mongoose.Types.ObjectId(videoId),
         likedBy: new mongoose.Types.ObjectId(userId)
     })
-
+    await invalidateStats();
     if(!newLike){throw new ApiError(400, "can't like this video")}
     return res.status(200).json(
         new ApiResponse(200, newLike, "video liked successfully")

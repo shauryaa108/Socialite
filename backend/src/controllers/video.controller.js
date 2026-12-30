@@ -12,9 +12,12 @@ import mongoose from "mongoose";
 import deletefromcloudinary from "../utils/deletefromcloudinary.js";
 import { redis } from "../utils/redis_config.js"
 import { generateVideoKey } from "../utils/videoCachekey.js"
-import { getkeyandset, invalidateVideoLists } from "../utils/redis.js"
+import { getkeyandset, invalidateVideoLists, invalidateStats } from "../utils/redis.js"
+// import { performance } from "node:perf_hooks"; - added for benchmarking only
 
 const getAllVideos = HandleAsync(async (req, res) => {
+    // added for becnhmarking
+    // const startTime = performance.now();
     const { page = 1, limit = 10, query, sortBy, sortType, userId } = req.query
     
     if(userId && !mongoose.isValidObjectId(userId)) throw new ApiError(400, "Invalid user id")
@@ -54,23 +57,25 @@ const getAllVideos = HandleAsync(async (req, res) => {
         userId: userId || "all",
         access: isOwner ? "owner" : "public"
     });
-
-    // const videos = await Video.find(filter)
-    // .sort(sortOptions)
-    // .skip((pageNo - 1) * size)
-    // .limit(size)
-    // .populate("owner", "username avatar")
     const videos = await getkeyandset(
-        cacheKey,
-        async()=>{
-            return await Video.find(filter)
-            .sort(sortOptions)
-            .skip((pageNo - 1) * size)
-            .limit(size)
-            .populate("owner", "username avatar")
-        },
-        300
-    )
+                    cacheKey, 
+                    async()=>{
+                        return await Video.find(filter)
+                        .sort(sortOptions)
+                        .skip((pageNo - 1) * size)
+                        .limit(size)
+                        .populate("owner", "username avatar")
+                    }, 
+                    300)
+    // snippet used for caching benchmarking
+    // const videos = process.env.BENCHMARK_BYPASS_CACHE === "true"
+    // ? await fetchVideosFromMongo()
+    // : await getkeyandset(cacheKey, fetchVideosFromMongo, 300);
+    // const endTime = performance.now();
+    // console.log(
+    //     `GET ALL VIDEOS TOTAL TIME: ${(endTime - startTime).toFixed(2)} ms`
+    // );
+
 
     return res.status(200).json(new ApiResponse(200, videos , "All videos fetched successfully"))
 
@@ -115,6 +120,7 @@ const publishAvideo = HandleAsync(async (req, res) => {
     }
     )
     await invalidateVideoLists();
+    await invalidateStats();
     return res
     .status(200)
     .json(new ApiResponse(200, video , "video uploaded successfully"))
@@ -207,6 +213,7 @@ const deleteVideo = HandleAsync(async (req, res) => {
         throw new ApiError(404 , {} , "video doesn't exist in the database")
     }
     await invalidateVideoLists();
+    await invalidateStats();
     const commentIds = await Comment.find({ video: videoId }).distinct("_id")
     await Promise.all([
         Like.deleteMany({ $or: [{ video: videoId }, { comment: { $in: commentIds } }] }),

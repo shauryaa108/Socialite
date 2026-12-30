@@ -1,6 +1,8 @@
 import {redis} from "./redis_config.js"
 
 const getkeyandset = async(key, fetchFunction, ttl = 300)=>{
+    console.log("CACHE_OFF =", process.env.CACHE_OFF, key)
+    if (process.env.CACHE_OFF === "true") return fetchFunction()
     let cachedData;
     try {
         cachedData = await redis.get(key);
@@ -42,4 +44,13 @@ const invalidateVideoLists = async () => {
     }
 };
 
-export { getkeyandset, invalidateVideoLists }
+const invalidateStats = async (channelId) => {
+    try {
+        await redis.del(`channel:stats:${channelId}`, `channel:videos:${channelId}`)
+    } catch (error) {
+        console.error("CACHE INVALIDATION ERROR:", error.message)
+    }
+}
+
+
+export { getkeyandset, invalidateVideoLists, invalidateStats }

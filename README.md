@@ -23,6 +23,8 @@ Socialite is a full-stack social media web application built using **React, Node
 
 **Media Storage:** Cloudinary
 
+**Cache:** Redis
+
 ## Architecture
 
 ```text
@@ -38,7 +40,7 @@ Node.js + Express Backend
       ├── Likes
       └── Comments
       │
-      ├──────────────► MongoDB
+      ├──────────────► Redis├──────────────► MongoDB
       │
       └──────────────► Cloudinary
                        Images / Videos
@@ -80,3 +82,10 @@ GitHub: https://github.com/shauryaa108
 ## License
 
 This project was developed as a personal full-stack development project.
+
+
+## What's new
+**Redis caching** 
+- Implemented redis caching on video endpoint and dashboard.
+- Observed and average 46% latency improvement in fetching results for videos and similar results for dashboard caching.
+- For a 20 seconds test, i observed approx 80% increase in total requests in video requests.
